@@ -3,6 +3,7 @@
 
 | Date | Type | Title | By | Notes |
 |---|---|---|---|---|
+| 2026-11-13 04:30 | checkpoint | [onrecord 0.1.0: private on GitHub, CI and the status workflow both working](20261113T0430-sppl.md) | Claude (claude-fable-5-2) |  |
 | 2026-11-13 04:25 | checkpoint | [onrecord 0.1.0 is on GitHub (private) with CI passing](20261113T0425-hxeb.md) | Claude (claude-fable-5-2) |  |
 | 2026-11-13 04:24 | work | [Publish to the private repository and get CI passing](20261113T0424-d82l.md) | Claude (claude-fable-5-2) | refs 20261113T0419-mipo |
 | 2026-11-13 04:20 | checkpoint | [onrecord 0.1.0 is built and not yet published](20261113T0420-rg95.md) | Claude (claude-fable-5-2) |  |
