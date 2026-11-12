@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 883 244" width="883" height="244" role="img" aria-label="Terminal output of onrecord check">
+<rect width="100%" height="100%" rx="8" fill="#0d1117"/>
+<rect width="100%" height="28" rx="8" fill="#161b22"/>
+<rect y="20" width="100%" height="8" fill="#161b22"/>
+<circle cx="18" cy="14" r="5" fill="#ff5f57"/>
+<circle cx="36" cy="14" r="5" fill="#febc2e"/>
+<circle cx="54" cy="14" r="5" fill="#28c840"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" fill="#e6edf3" xml:space="preserve">
+<text x="18" y="50"><tspan fill="#8b949e">$ </tspan><tspan font-weight="600">onrecord check</tspan></text>
+<text x="18" y="70"><tspan fill="#79c0ff">record/sensor-filter/20260210T0915-k3p9.md</tspan></text>
+<text x="18" y="90"><tspan>  </tspan><tspan fill="#ff7b72" font-weight="600">E07</tspan><tspan> existing record was modified in 7c10cf9; records are append-only (write a new entry with `supersedes`)</tspan></text>
+<text x="18" y="110"><tspan fill="#79c0ff">record/sensor-filter/20260212T1432-q7xd.md</tspan></text>
+<text x="18" y="130"><tspan>  </tspan><tspan fill="#ff7b72" font-weight="600">E04</tspan><tspan> quote not found in the transcript 20260212T1432-q7xd.transcript.md: &quot;Yes, ship it to production.&quot;</tspan></text>
+<text x="18" y="150"><tspan fill="#79c0ff">record/sensor-filter/20260212T1710-m2ke.md</tspan></text>
+<text x="18" y="170"><tspan>  </tspan><tspan fill="#ff7b72" font-weight="600">E05</tspan><tspan> planned item cites no decision, so it is not approved: &quot;Migrate the remaining 40 files this week&quot;</tspan></text>
+<text x="18" y="190"><tspan></tspan></text>
+<text x="18" y="210"><tspan font-weight="600">5 entries checked: 3 errors, 0 warnings</tspan></text>
+</g>
+</svg>

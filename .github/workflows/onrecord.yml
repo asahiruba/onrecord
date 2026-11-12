@@ -1,0 +1,37 @@
+# onrecord:managed (written by `onrecord init`; re-run it to update)
+name: onrecord
+
+on:
+  push:
+    branches: [main, master]
+    paths: ["record/**", ".onrecord/**"]
+  pull_request:
+    paths: ["record/**", ".onrecord/**"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: onrecord-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Update STATUS.md
+        run: python3 onrecord.py status
+      - name: Commit generated files
+        if: github.event_name == 'push'
+        run: |
+          git add -- "record"
+          if ! git diff --cached --quiet; then
+            git -c user.name="onrecord[bot]" -c user.email="onrecord@users.noreply.github.com" \
+              commit -m "onrecord: update STATUS.md"
+            git push
+          fi
+      - name: Check the record
+        run: python3 onrecord.py check

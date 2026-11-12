@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "lang": "en",
+  "records": "record",
+  "cmd": "python3 onrecord.py",
+  "allowed_edits": []
+}
