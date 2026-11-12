@@ -3,6 +3,8 @@
 
 | Date | Type | Title | By | Notes |
 |---|---|---|---|---|
+| 2026-11-13 04:25 | checkpoint | [onrecord 0.1.0 is on GitHub (private) with CI passing](20261113T0425-hxeb.md) | Claude (claude-fable-5-2) |  |
+| 2026-11-13 04:24 | work | [Publish to the private repository and get CI passing](20261113T0424-d82l.md) | Claude (claude-fable-5-2) | refs 20261113T0419-mipo |
 | 2026-11-13 04:20 | checkpoint | [onrecord 0.1.0 is built and not yet published](20261113T0420-rg95.md) | Claude (claude-fable-5-2) |  |
 | 2026-11-13 04:19 | work | [Build onrecord 0.1.0](20261113T0419-mipo.md) | Claude (claude-fable-5-2) | refs 20261113T0417-orv9; refs 20261113T0418-0z0n |
 | 2026-11-13 04:18 | note | [What similar projects show, and what the earlier format cost](20261113T0418-0z0n.md) | Claude (claude-fable-5-2) | refs 20261113T0417-orv9 |
