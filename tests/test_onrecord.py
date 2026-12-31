@@ -495,6 +495,91 @@ class AppendOnlyTest(Base):
         self.assertEqual(self.codes(), ["W01"])
 
 
+class DelegationTest(Base):
+    """Agents that work for another agent (subagents, handoffs)."""
+
+    def test_new_refuses_a_delegated_decision(self):
+        code, out, err = run(["new", "decision", "--topic", "demo", "--title", "Use B", "--by", "Codex/x",
+                              "--delegated-by", "Claude Code"], self.tmp)
+        self.assertNotEqual(code, 0)
+        self.assertIn("Claude Code", err)
+        self.assertFalse((self.tmp / "record" / "demo").exists())
+
+    def test_new_records_who_delegated(self):
+        code, out, err = run(["new", "work", "--topic", "demo", "--title", "Do it", "--by", "Codex/x",
+                              "--delegated-by", 'agent: "lead" #1'], self.tmp)
+        self.assertEqual(code, 0, err)
+        meta, _, error = onrecord.parse_front_matter((self.tmp / out.strip()).read_text(encoding="utf-8"))
+        self.assertFalse(error)
+        self.assertEqual(meta["delegated_by"], "agent: 'lead' #1")
+
+    def test_e10_delegated_decision_is_not_approval(self):
+        self.put("demo", A, WORK.format(id=A))
+        self.put("demo", B, REVIEW.format(id=B, refs=A))
+        self.put("demo", C, DECISION.format(id=C, refs=B).replace("refs:", "delegated_by: Claude Code\nrefs:"))
+        self.put("demo", D, CHECKPOINT.format(id=D, planned="- Ship it (%s)" % C))
+        self.assertEqual(self.codes(), ["E05", "E10"])
+        run(["status"], self.tmp)
+        status = (self.tmp / "record" / "STATUS.md").read_text(encoding="utf-8")
+        self.assertIn("Review waiting for a decision", status)
+        index = (self.tmp / "record" / "demo" / "INDEX.md").read_text(encoding="utf-8")
+        self.assertIn("delegated by Claude Code", index)
+
+    def test_empty_values_mean_the_human_asked(self):
+        self.put("demo", A, WORK.format(id=A))
+        for value in ("null", "none", "[]", ""):
+            self.put("demo", C, DECISION.format(id=C, refs=A).replace("refs:", "delegated_by: %s\nrefs:" % value))
+            self.assertEqual(self.codes(), [], value)
+
+
+@unittest.skipUnless(HAVE_GIT, "git is not installed")
+class WorktreeTest(Base):
+    """Two agents recording at the same time, each in its own worktree."""
+    use_git = True
+
+    def commit(self, cwd, message):
+        git(cwd, "add", "-A")
+        git(cwd, "commit", "-q", "-m", message)
+
+    def test_parallel_worktrees_merge_without_conflicts(self):
+        git(self.tmp, "checkout", "-q", "-b", "main")
+        self.put("demo", A, WORK.format(id=A))
+        run(["status"], self.tmp)
+        self.commit(self.tmp, "start")
+        side = Path(tempfile.mkdtemp(prefix="onrecord-wt-"))
+        self.addCleanup(shutil.rmtree, str(side), True)
+        for name, eid in (("a", D), ("b", E)):
+            tree = side / name
+            git(self.tmp, "worktree", "add", "-q", "-b", name, str(tree))
+            path = tree / "record" / "demo" / (eid + ".md")
+            path.write_text(WORK.format(id=eid).replace("topic_title: Demo topic\n", ""), encoding="utf-8")
+            code, out, err = run(["status"], tree)
+            self.assertEqual(code, 0, err)
+            self.assertIn("worktree", out)
+            self.assertIn(name, out)
+            code, out, err = run(["status", "--print"], tree)
+            self.assertIn("Entries: 2.", out)
+            self.assertEqual(run(["check"], tree)[0], 0)
+            self.commit(tree, "entry " + name)
+        git(self.tmp, "merge", "-q", "--no-edit", "a")
+        git(self.tmp, "merge", "-q", "--no-edit", "b")
+        code, out, err = run(["status"], self.tmp)
+        self.assertIn("wrote", out)
+        self.assertIn("Entries: 3.", (self.tmp / "record" / "STATUS.md").read_text(encoding="utf-8"))
+        self.assertEqual(run(["check"], self.tmp)[0], 0)
+
+    def test_force_writes_in_a_worktree(self):
+        self.commit(self.tmp, "start")
+        side = Path(tempfile.mkdtemp(prefix="onrecord-wt-"))
+        self.addCleanup(shutil.rmtree, str(side), True)
+        git(self.tmp, "worktree", "add", "-q", "-b", "a", str(side / "a"))
+        path = side / "a" / "record" / "demo" / (A + ".md")
+        path.parent.mkdir(parents=True)
+        path.write_text(WORK.format(id=A), encoding="utf-8")
+        code, out, err = run(["status", "--force"], side / "a")
+        self.assertIn("wrote", out)
+
+
 class WorkflowTemplateTest(Base):
     def test_workflow_and_block_have_no_unfilled_placeholders(self):
         wf = (self.tmp / ".github" / "workflows" / "onrecord.yml").read_text(encoding="utf-8")
@@ -504,7 +589,7 @@ class WorkflowTemplateTest(Base):
         for name in ("AGENTS.md", ".onrecord/FORMAT.md"):
             text = (self.tmp / name).read_text(encoding="utf-8")
             self.assertNotRegex(text, r"\{(records|cmd|quote|verified|unverified|planned|mark)\}")
-        self.assertLess(len((self.tmp / "AGENTS.md").read_text(encoding="utf-8")), 3000)
+        self.assertLess(len((self.tmp / "AGENTS.md").read_text(encoding="utf-8")), 4000)
 
 
 if __name__ == "__main__":

@@ -29,6 +29,7 @@ refs: []                        # entries this one builds on, reviews or decides
 supersedes: []                  # entries this one corrects
 commits: []                     # code commits made for this entry
 artifacts: []                   # files produced: [{name: ..., path: ...}] or [{name: ..., url: https://...}]
+delegated_by: Claude Code       # only when an agent, not the human, gave you the task
 topic_title: Sensor log preprocessing   # first entry of a topic only
 ---
 ```
@@ -116,6 +117,7 @@ Not committed yet: edit the file. Already committed: write a new entry and list 
 | E07 | An existing entry or transcript was modified or deleted |
 | E08 | A secret (key, token, private key) is in a record |
 | E09 | A review names no target |
+| E10 | A decision was written by an agent working for another agent |
 | W01-W06 | Warnings: unknown commit, missing artifact, stray file, shallow git history, possible secret, superseded decision |
 
 Errors make `python3 onrecord.py check` exit with status 1. Warnings do not, unless you pass `--strict`.

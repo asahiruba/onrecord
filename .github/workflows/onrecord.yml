@@ -27,11 +27,18 @@ jobs:
       - name: Commit generated files
         if: github.event_name == 'push'
         run: |
-          git add -- "record"
-          if ! git diff --cached --quiet; then
+          # Merges can land seconds apart, so build on the newest commit and try again if another push wins.
+          for attempt in 1 2 3 4 5; do
+            git fetch -q origin "$GITHUB_REF_NAME"
+            git reset -q --hard FETCH_HEAD
+            python3 onrecord.py status
+            git add -- "record"
+            if git diff --cached --quiet; then exit 0; fi
             git -c user.name="onrecord[bot]" -c user.email="onrecord@users.noreply.github.com" \
-              commit -m "onrecord: update STATUS.md"
-            git push
-          fi
+              commit -q -m "onrecord: update STATUS.md"
+            if git push -q origin "HEAD:$GITHUB_REF_NAME"; then exit 0; fi
+            sleep "$attempt"
+          done
+          exit 1
       - name: Check the record
         run: python3 onrecord.py check

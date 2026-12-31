@@ -93,6 +93,16 @@ Private keys, cloud access keys, GitHub tokens, API keys and Slack tokens are er
 
 A `review` lists the entries it reviews in `refs`, or a path or URL in `target`.
 
+## E10: a decision written by an agent that was working for another agent
+
+An entry has `delegated_by` when an agent, not the human, handed over the task. Such an entry cannot be a `decision`, and it does not count as approval for a plan (E05) or a review.
+
+**Why.** When a lead agent briefs another one, the briefing often has a "Decisions" list. The second agent never heard the human, so it cannot quote them.
+
+**Fix:** write a `note` or `work` entry that supersedes it, with the question under `## Open`. The agent that talks to the human records the decision.
+
+The checker only sees what the entry says. An agent that leaves out `delegated_by` is not caught, except that the quote may not be the human's.
+
 ## Warnings
 
 | Code | Meaning |

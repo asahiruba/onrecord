@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 (2026-12-31)
+
+For several agents working at once, for example under Paseo or with git worktrees. To upgrade a project, run `init` again.
+
+- `delegated_by` in an entry, and `new --delegated-by`: says that an agent, not the human, handed over the task.
+- E10: a delegated entry cannot be a `decision`. It no longer counts as approval for a plan or a review either.
+- `status` does not write in a linked git worktree, because generated files changed on two branches conflict when merged. `status --print` shows the current state there; `status --force` writes anyway.
+- The rules block in `AGENTS.md` has a section on handing over work, loops and worktrees.
+- The GitHub Actions workflow no longer fails when two merges land close together.
+- New guide: [docs/paseo.md](docs/paseo.md) ([Japanese](docs/paseo.ja.md)).
+
 ## 0.1.0 (2026-11-13)
 
 First version.

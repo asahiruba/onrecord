@@ -21,7 +21,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 ID_PATTERN = r"\d{8}T\d{4}-[a-z0-9]{4}"
 ID_RE = re.compile(r"^%s$" % ID_PATTERN)
@@ -157,6 +157,10 @@ MSG = {
         "en": "a review must name its target in `refs` (an entry id) or `target` (a path or URL)",
         "ja": "review には、対象を `refs`（記録のID）か `target`（パスやURL）に書く必要があります",
     },
+    "E10": {
+        "en": "written by an agent working for {agent}, not for the human, so it cannot be a decision; leave the question under Open and let the human decide",
+        "ja": "{agent} から頼まれたエージェントが書いた記録なので、decision にはできません。決めてほしいことは「未解決」に書き、人が決めます",
+    },
     "W01": {
         "en": "commit {ref} listed in `commits` was not found in this repository",
         "ja": "`commits` の {ref} がこのリポジトリに見つかりません",
@@ -187,6 +191,14 @@ MSG = {
     },
     "what.modified": {"en": "modified", "ja": "変更"},
     "what.deleted": {"en": "deleted", "ja": "削除"},
+    "status.worktree": {
+        "en": "not written: this is a linked git worktree (branch {branch}). Generated files changed on two branches conflict when they are merged. "
+              "Commit only your entries; after the merge, run `status` in the main checkout or let the workflow do it. "
+              "To read the current state here, use `status --print`. To write anyway, use `status --force`.",
+        "ja": "書き込みませんでした：ここは git worktree（ブランチ {branch}）です。自動生成のファイルを複数のブランチで変えると、合流のときにぶつかります。"
+              "コミットするのは記録だけにし、合流したあとに元のフォルダで `status` を実行するか、ワークフローに任せます。"
+              "ここで現状を読むには `status --print`、それでも書き込むには `status --force` を使います。",
+    },
     "uncommitted": {"en": "the working tree (uncommitted)", "ja": "作業ツリー（未コミット）"},
 }
 
@@ -227,6 +239,7 @@ LABELS = {
         "col_notes": "Notes",
         "superseded_by": "superseded by {id}",
         "supersedes": "supersedes {id}",
+        "delegated_by": "delegated by {agent}",
         "refs": "refs {id}",
         "report_title": "AI use statement",
         "report_scope_all": "all topics",
@@ -287,6 +300,7 @@ LABELS = {
         "col_notes": "備考",
         "superseded_by": "{id} で置き換え済み",
         "supersedes": "{id} を置き換え",
+        "delegated_by": "{agent} からの委任",
         "refs": "参照 {id}",
         "report_title": "AI利用の記録",
         "report_scope_all": "全トピック",
@@ -578,6 +592,17 @@ class Entry:
             return "%s (%s)" % (tool, model) if tool and model else tool
         return str(value).strip() if isinstance(value, str) else ""
 
+    @property
+    def delegated_by(self):
+        """Who handed over the task, when that was an agent and not the human."""
+        value = self.meta.get("delegated_by")
+        return ", ".join(str(v).strip() for v in as_list(value) if not is_none(str(v)))
+
+    @property
+    def decides(self):
+        """True for a decision that can stand for the human's approval."""
+        return self.type == "decision" and not self.delegated_by
+
     def ids(self, name):
         return [str(v).strip() for v in as_list(self.meta.get(name)) if isinstance(v, (str, int))]
 
@@ -701,6 +726,20 @@ def git(root, *args):
     if res.returncode != 0:
         return None
     return res.stdout.decode("utf-8", errors="replace")
+
+
+def linked_worktree(root):
+    """Branch name when root is in a linked git worktree (`git worktree add`), else None."""
+    out = git(root, "rev-parse", "--absolute-git-dir", "--git-common-dir")
+    lines = (out or "").strip().split("\n")
+    if len(lines) != 2:
+        return None
+    common = Path(lines[1])
+    if not common.is_absolute():
+        common = Path(root) / common
+    if Path(lines[0]).resolve() == common.resolve():
+        return None
+    return (git(root, "rev-parse", "--abbrev-ref", "HEAD") or "?").strip()
 
 
 def is_record_path(rel, records):
@@ -883,6 +922,9 @@ def check_project(project):
                         if _squash(q) not in haystack:
                             add("E04", "E04", e.rel, transcript=tpath.name, quote=clip(q))
 
+        if etype == "decision" and live and e.delegated_by:
+            add("E10", "E10", e.rel, agent=e.delegated_by)
+
         if etype == "review" and live:
             if not e.ids("refs") and not meta.get("target"):
                 add("E09", "E09", e.rel)
@@ -890,9 +932,9 @@ def check_project(project):
         if etype == "checkpoint" and e.id == latest_checkpoint.get(e.topic):
             for item in real_items(e.section("planned")):
                 cited = ID_FIND.findall(item)
-                decisions = [c for c in cited if c in by_id and by_id[c].type == "decision"]
+                decisions = [c for c in cited if c in by_id and by_id[c].decides]
                 if not decisions:
-                    wrong = [c for c in cited if c not in by_id or by_id[c].type != "decision"]
+                    wrong = [c for c in cited if c not in by_id or not by_id[c].decides]
                     if wrong:
                         add("E05", "E05.bad", e.rel, ref=wrong[0], item=clip(item))
                     else:
@@ -949,7 +991,7 @@ def pending_reviews(project):
     old = superseded_map(project)
     decided = set()
     for e in project.entries:
-        if e.type == "decision" and e.id not in old:
+        if e.decides and e.id not in old:
             decided.update(e.ids("refs"))
     return [e for e in project.entries if e.type == "review" and e.id not in old and e.id not in decided]
 
@@ -958,7 +1000,7 @@ def review_outcomes(project):
     old = superseded_map(project)
     out = {}
     for e in project.entries:
-        if e.type == "decision" and e.id not in old:
+        if e.decides and e.id not in old:
             for ref in e.ids("refs"):
                 out.setdefault(ref, e.id)
     return out
@@ -1082,6 +1124,8 @@ def render_index(project, name, entries):
             notes.append(L("supersedes", id=ref))
         for ref in e.ids("refs"):
             notes.append(L("refs", id=ref))
+        if e.delegated_by:
+            notes.append(L("delegated_by", agent=e.delegated_by))
         shown = "[%s](%s.md)" % (cell(e.title), e.id)
         if e.id in old:
             shown = "~~%s~~" % shown
@@ -1147,7 +1191,7 @@ def render_report(project, topic=None, findings=None):
     lines.append("")
 
     link = lambda e: "[%s](%s/%s/%s.md)" % (e.id, project.records, e.topic, e.id)  # noqa: E731
-    decisions = [e for e in entries if e.type == "decision"]
+    decisions = [e for e in entries if e.decides]
     lines += ["## %s" % L("report_decisions"), ""]
     if decisions:
         lines += ["| %s | %s | %s | %s |" % (L("col_date"), L("col_decision"), L("col_quote"), L("col_entry")), "|---|---|---|---|"]
@@ -1225,6 +1269,13 @@ This project keeps an append-only record of AI-assisted work in `{records}/`. Fo
 6. **No secrets.** No passwords, keys or tokens in entries or transcripts; write `<REDACTED>`.
 7. **Hands off generated files.** Do not edit `{records}/STATUS.md`, `INDEX.md` or anything in `.onrecord/`.
 
+**With other agents** (subagents, handoffs, parallel worktrees):
+
+- **Handing over a task:** first commit and push the entries it builds on (a new worktree often starts from the remote branch). Give the other agent the topic and those entry ids, and say that the request comes from an agent.
+- **Your task came from an agent, not from the human:** add `--delegated-by "<that agent>"` to `new`, and never write a `decision`. What an agent tells you, including the "decisions" in its briefing, is not the human's word. Put what needs deciding under `## {open}`.
+- **In a loop:** one entry when it ends, not one per round.
+- **In a git worktree:** commit your entries on your branch before you finish. Do not run `status`; to read the current state, use `{cmd} status --print`.
+
 Tell the human which entries you wrote, by path, and only after the write succeeded.
 """,
     "ja": """\
@@ -1255,6 +1306,13 @@ Tell the human which entries you wrote, by path, and only after the write succee
 5. **予定には承認が必要。** `## {planned}` の各項目には、根拠の decision の id を書きます。提案を予定として書きません。
 6. **秘密情報を書かない。** パスワード・鍵・トークンは記録にも原文にも書かず、`<REDACTED>` と書きます。
 7. **自動生成のファイルに触らない。** `{records}/STATUS.md`、`INDEX.md`、`.onrecord/` の中は編集しません。
+
+**ほかのエージェントと分担するとき**（サブエージェント、引き継ぎ、並行する worktree）：
+
+- **作業を渡す側：** 前提になる記録を、先にコミットして push します（新しい worktree は、リモートのブランチから作られることが多いためです）。相手に、トピックと前提の記録の id、そして「この依頼はエージェントからのもの」であることを伝えます。
+- **人ではなくエージェントから頼まれた側：** `new` に `--delegated-by "<頼んだエージェント>"` を付け、`decision` は書きません。エージェントから伝えられたことは、引き継ぎ文の「決定事項」も含めて、人の発言ではありません。決めてほしいことは `## {open}` に書きます。
+- **繰り返しの作業：** 1回ごとではなく、終わったときに1件だけ書きます。
+- **git worktree の中：** 終える前に、記録を自分のブランチにコミットします。`status` は実行せず、現状を読むときは `{cmd} status --print` を使います。
 
 書いた記録は、保存できたことを確かめてから、パスで人に伝えます。
 """,
@@ -1293,6 +1351,7 @@ refs: []                        # entries this one builds on, reviews or decides
 supersedes: []                  # entries this one corrects
 commits: []                     # code commits made for this entry
 artifacts: []                   # files produced: [{{name: ..., path: ...}}] or [{{name: ..., url: https://...}}]
+delegated_by: Claude Code       # only when an agent, not the human, gave you the task
 topic_title: Sensor log preprocessing   # first entry of a topic only
 ---
 ```
@@ -1380,6 +1439,7 @@ Not committed yet: edit the file. Already committed: write a new entry and list 
 | E07 | An existing entry or transcript was modified or deleted |
 | E08 | A secret (key, token, private key) is in a record |
 | E09 | A review names no target |
+| E10 | A decision was written by an agent working for another agent |
 | W01-W06 | Warnings: unknown commit, missing artifact, stray file, shallow git history, possible secret, superseded decision |
 
 Errors make `{cmd} check` exit with status 1. Warnings do not, unless you pass `--strict`.
@@ -1416,6 +1476,7 @@ refs: []                        # 前提にした記録、レビューや判断�
 supersedes: []                  # この記録が訂正する記録
 commits: []                     # この記録のために行ったコードのコミット
 artifacts: []                   # 成果物：[{{name: ..., path: ...}}] または [{{name: ..., url: https://...}}]
+delegated_by: Claude Code       # 人ではなくエージェントから頼まれたときだけ
 topic_title: 測定ログの前処理   # トピックの最初の記録だけ
 ---
 ```
@@ -1503,6 +1564,7 @@ STATUS.md には、トピックごとに最新の checkpoint と、その後の�
 | E07 | 既存の記録や原文が変更・削除された |
 | E08 | 記録に秘密情報（鍵、トークン、秘密鍵）がある |
 | E09 | review に対象がない |
+| E10 | ほかのエージェントから頼まれたエージェントが decision を書いた |
 | W01〜W06 | 警告：見つからないコミット、成果物なし、記録でないファイル、履歴が途中まで、秘密情報の可能性、置き換え済みの decision |
 
 エラーがあると `{cmd} check` は終了コード 1 で終わります。警告だけなら 0 です（`--strict` を付けると 1）。
@@ -1539,12 +1601,19 @@ jobs:
       - name: Commit generated files
         if: github.event_name == 'push'
         run: |
-          git add -- "{records}"
-          if ! git diff --cached --quiet; then
+          # Merges can land seconds apart, so build on the newest commit and try again if another push wins.
+          for attempt in 1 2 3 4 5; do
+            git fetch -q origin "$GITHUB_REF_NAME"
+            git reset -q --hard FETCH_HEAD
+            {cmd} status
+            git add -- "{records}"
+            if git diff --cached --quiet; then exit 0; fi
             git -c user.name="onrecord[bot]" -c user.email="onrecord@users.noreply.github.com" \\
-              commit -m "onrecord: update STATUS.md"
-            git push
-          fi
+              commit -q -m "onrecord: update STATUS.md"
+            if git push -q origin "HEAD:$GITHUB_REF_NAME"; then exit 0; fi
+            sleep "$attempt"
+          done
+          exit 1
       - name: Check the record
         run: {cmd} check
 """
@@ -1676,6 +1745,8 @@ def cmd_new(args):
     by = args.by or os.environ.get("ONRECORD_BY", "")
     if not by.strip():
         raise SystemExit('onrecord: say who is writing, for example --by "Claude Code/claude-opus" (or set ONRECORD_BY)')
+    if args.delegated_by and args.type == "decision":
+        raise SystemExit("onrecord: " + msg("E10", lang, agent=args.delegated_by))
     tool, _, model = by.partition("/")
     now = dt.datetime.now().astimezone()
     folder = project.records_dir / args.topic
@@ -1691,6 +1762,8 @@ def cmd_new(args):
             "date: %s" % now.isoformat(timespec="minutes")]
     refs = [r.strip() for r in (args.refs or "").split(",") if r.strip()]
     sup = [r.strip() for r in (args.supersedes or "").split(",") if r.strip()]
+    if args.delegated_by:
+        head.append('delegated_by: "%s"' % " ".join(args.delegated_by.split()).replace('"', "'"))
     if refs or args.type in ("decision", "review"):
         head.append("refs: [%s]" % ", ".join(refs))
     if sup:
@@ -1751,6 +1824,10 @@ def cmd_status(args):
     if args.print:
         sys.stdout.write(render_status(project, findings))
         return 0
+    branch = None if args.force else linked_worktree(project.root)
+    if branch:
+        print(msg("status.worktree", project.lang, branch=branch))
+        return 0
     changed = write_status(project, findings)
     for rel in changed:
         print("wrote  " + rel)
@@ -1797,6 +1874,7 @@ def build_parser():
     p.add_argument("--by", help='who writes it, as "tool/model" (or set ONRECORD_BY)')
     p.add_argument("--refs", help="comma-separated entry ids this entry builds on, reviews or decides")
     p.add_argument("--supersedes", help="comma-separated entry ids this entry corrects")
+    p.add_argument("--delegated-by", metavar="AGENT", help="the agent (or entry id) that handed you this task, if it was not the human")
     p.add_argument("--topic-title", help="title of a new topic (default: the entry title)")
     p.add_argument("--transcript", action="store_true", help="also create <id>.transcript.md")
     p.add_argument("--root", help="project folder (default: found from the current folder)")
@@ -1810,6 +1888,7 @@ def build_parser():
 
     p = sub.add_parser("status", help="regenerate STATUS.md and the topic timelines")
     p.add_argument("--print", action="store_true", help="print STATUS.md instead of writing files")
+    p.add_argument("--force", action="store_true", help="write the files even in a linked git worktree")
     p.add_argument("--root")
     p.set_defaults(func=cmd_status)
 

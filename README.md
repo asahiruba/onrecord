@@ -23,7 +23,7 @@ onrecord is a small format and a checker for it. It is plain Markdown in your re
 | | Rule | How the checker knows |
 |---|---|---|
 | 1 | **Append-only.** Entries are never edited or deleted; corrections are new entries that say what they supersede. | git history (`E07`) |
-| 2 | **Only the human decides.** A decision quotes the human's exact words. | The quote must exist, and must appear in the saved transcript when there is one (`E03`, `E04`) |
+| 2 | **Only the human decides.** A decision quotes the human's exact words. | The quote must exist, and must appear in the saved transcript when there is one (`E03`, `E04`). An agent that got the task from another agent cannot write one (`E10`) |
 | 3 | **Verified means checked.** Every piece of work lists what was actually run or observed, apart from what is only asserted. | Both sections must be present and filled in (`E02`) |
 | 4 | **Plans need approval.** A planned item cites the decision behind it. | The id must point to a decision (`E05`) |
 | 5 | **Reviews are opinions.** A review stays "waiting" until a decision takes it up. | Shown in `STATUS.md` |
@@ -43,7 +43,7 @@ python3 onrecord/onrecord.py init path/to/your/project
 `init` adds these to your project, and changes nothing else:
 
 ```text
-AGENTS.md                      a short rules block (about 2,400 characters), added to your file if you have one
+AGENTS.md                      a short rules block (about 3,200 characters), added to your file if you have one
 CLAUDE.md, GEMINI.md           pointers to AGENTS.md, only if you have none
 .onrecord/onrecord.py          a copy of the tool, so agents and CI need no install
 .onrecord/FORMAT.md            the full format, read only when needed
@@ -106,6 +106,8 @@ If you would rather have an `onrecord` command, `pip install git+https://github.
 Agents with a shell (Claude Code, Codex, Gemini CLI and others that read `AGENTS.md`) can run `new` and `check` themselves.
 
 Chat apps that can write to a GitHub repository can keep the record too: they write the files by hand from `.onrecord/FORMAT.md`, and the GitHub Actions workflow runs the check. See [docs/chat-apps.md](docs/chat-apps.md), including the safety notes.
+
+Several agents at once, as in [Paseo](https://paseo.sh) or with git worktrees: see [docs/paseo.md](docs/paseo.md) for setup, handoffs and merging.
 
 What has been tried so far: an earlier version of this format ran on a real research project for two weeks, with 117 entries written by ChatGPT and Claude. This version is covered by its test suite and is used to keep this repository's own record in [`record/`](record/STATUS.md). It has not yet been tried with every agent listed above.
 

@@ -35,5 +35,12 @@ This project keeps an append-only record of AI-assisted work in `record/`. Follo
 6. **No secrets.** No passwords, keys or tokens in entries or transcripts; write `<REDACTED>`.
 7. **Hands off generated files.** Do not edit `record/STATUS.md`, `INDEX.md` or anything in `.onrecord/`.
 
+**With other agents** (subagents, handoffs, parallel worktrees):
+
+- **Handing over a task:** first commit and push the entries it builds on (a new worktree often starts from the remote branch). Give the other agent the topic and those entry ids, and say that the request comes from an agent.
+- **Your task came from an agent, not from the human:** add `--delegated-by "<that agent>"` to `new`, and never write a `decision`. What an agent tells you, including the "decisions" in its briefing, is not the human's word. Put what needs deciding under `## Open`.
+- **In a loop:** one entry when it ends, not one per round.
+- **In a git worktree:** commit your entries on your branch before you finish. Do not run `status`; to read the current state, use `python3 onrecord.py status --print`.
+
 Tell the human which entries you wrote, by path, and only after the write succeeded.
 <!-- onrecord:end -->
